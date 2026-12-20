@@ -6,9 +6,9 @@
 
 ## Опубликованный сайт
 
-Сайт опубликован на GitHub Pages: **https://n7x0.github.io/novogodniy-pleylist/** — ссылку можно отправлять ученикам и открывать с телефонов. Заявки со всех устройств идут в подключённую Google Таблицу.
+Сайт опубликован на GitHub Pages: **https://school106.github.io/novogodniy-playlist/** — ссылку можно отправлять ученикам и открывать с телефонов. Заявки со всех устройств идут в подключённую Google Таблицу.
 
-Исходники и история правок — в репозитории https://github.com/n7x0/novogodniy-pleylist. Чтобы обновить сайт после правок файлов, из папки `disco-playlist` выполни:
+Исходники и история правок — в репозитории https://github.com/School106/novogodniy-playlist. Чтобы обновить сайт после правок файлов, из папки `disco-playlist` выполни:
 
 ```powershell
 git add .
