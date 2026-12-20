@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Новогодний плейлист · Школьный парламент</title>
+<meta name="description" content="Предложи песню для новогодней школьной дискотеки. Выбери класс, отправь трек и посмотри, что выбрали другие.">
+<meta name="theme-color" content="#070d1a">
+<meta property="og:title" content="Новогодний плейлист — школьная дискотека">
+<meta property="og:description" content="Предложи песню, которая зазвучит на новогодней дискотеке.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23070d1a'/%3E%3Cpath d='M32 10v44M10 32h44M17 17l30 30M47 17L17 47' stroke='%23e9c987' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<canvas id="snow" aria-hidden="true"></canvas>
+<div class="aurora" aria-hidden="true"></div>
+
+<header class="topbar">
+  <a class="brand" href="#" aria-label="На главную">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+        <path d="M16 4v24M4 16h24M7.5 7.5l17 17M24.5 7.5l-17 17"/>
+        <path d="M16 9l-2.4 2.4M16 9l2.4 2.4M16 23l-2.4-2.4M16 23l2.4-2.4" stroke-width="1.3"/>
+      </svg>
+    </span>
+    <span class="brand-text"><b>Школьный парламент</b><i>новогодняя дискотека</i></span>
+  </a>
+  <div class="topbar-right">
+    <span class="topbar-note">есть вопросы?</span>
+    <a class="phone" href="tel:+77472507680">+7 747 250 7680</a>
+  </div>
+</header>
+
+<div class="garland" aria-hidden="true">
+  <svg viewBox="0 0 1440 70" preserveAspectRatio="none">
+    <path d="M0 8 C 240 62, 480 62, 720 20 C 960 -20, 1200 62, 1440 8" fill="none" stroke="rgba(233,201,135,.28)" stroke-width="1.5"/>
+  </svg>
+  <div class="bulbs">
+    <i style="--x:6%;--d:.0s"></i><i style="--x:15%;--d:.6s"></i><i style="--x:24%;--d:1.2s"></i>
+    <i style="--x:33%;--d:.3s"></i><i style="--x:42%;--d:.9s"></i><i style="--x:51%;--d:1.5s"></i>
+    <i style="--x:60%;--d:.45s"></i><i style="--x:69%;--d:1.05s"></i><i style="--x:78%;--d:.15s"></i>
+    <i style="--x:87%;--d:.75s"></i><i style="--x:95%;--d:1.35s"></i>
+  </div>
+</div>
+
+<main class="page">
+
+  <section class="hero">
+    <p class="eyebrow"><span></span>декабрь · школьная дискотека</p>
+    <h1>Новогодний<br><em>плейлист</em></h1>
+    <p class="hero-lead">Предложи песню, под которую мы встретим Новый год в актовом зале. Одна заявка — один трек. Чем больше голосов, тем выше шанс услышать его на дискотеке.</p>
+    <div class="hero-meta">
+      <span><b>5–11</b> классы</span>
+      <span><b>1</b> трек за раз</span>
+      <span><b>живые</b> результаты</span>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="Разделы">
+    <button class="tab is-active" id="tab-apply" role="tab" aria-selected="true" aria-controls="panel-apply" type="button">
+      <span class="tab-num">01</span> Заявка
+    </button>
+    <button class="tab" id="tab-results" role="tab" aria-selected="false" aria-controls="panel-results" type="button">
+      <span class="tab-num">02</span> Результаты
+      <span class="tab-count" id="tab-count" hidden>0</span>
+    </button>
+  </nav>
+
+  <!-- ——— ЗАЯВКА ——— -->
+  <section class="panel is-active" id="panel-apply" role="tabpanel" aria-labelledby="tab-apply">
+
+    <div class="apply-grid">
+
+      <div class="card card-class">
+        <div class="step-head">
+          <span class="step-num">1</span>
+          <div>
+            <h2>Твой класс</h2>
+            <p>Выбери, от кого заявка — так мы поймём, какой класс активнее.</p>
+          </div>
+        </div>
+
+        <div class="baubles" role="radiogroup" aria-label="Класс">
+          <button class="bauble" type="button" role="radio" aria-checked="false" data-class="5"><span>5</span></button>
+          <button class="bauble" type="button" role="radio" aria-checked="false" data-class="6"><span>6</span></button>
+          <button class="bauble" type="button" role="radio" aria-checked="false" data-class="7"><span>7</span></button>
+          <button class="bauble" type="button" role="radio" aria-checked="false" data-class="8"><span>8</span></button>
+          <button class="bauble" type="button" role="radio" aria-checked="false" data-class="9"><span>9</span></button>
+          <button class="bauble" type="button" role="radio" aria-checked="false" data-class="10"><span>10</span></button>
+          <button class="bauble" type="button" role="radio" aria-checked="false" data-class="11"><span>11</span></button>
+        </div>
+
+        <div class="rules" id="rules" hidden aria-live="polite">
+          <div class="rules-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l7 3v5c0 4.4-3 8.2-7 10-4-1.8-7-5.6-7-10V6l7-3z"/>
+              <path d="M9 12l2 2 4-4"/>
+            </svg>
+          </div>
+          <div class="rules-body">
+            <h3 id="rules-title"></h3>
+            <p id="rules-text"></p>
+            <ul id="rules-list"></ul>
+          </div>
+        </div>
+      </div>
+
+      <form class="card card-song" id="song-form" novalidate>
+        <div class="step-head">
+          <span class="step-num">2</span>
+          <div>
+            <h2>Песня</h2>
+            <p>Название и исполнитель обязательны. Ссылка и комментарий — по желанию.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="song-title">Название песни <span class="req">*</span></label>
+          <input id="song-title" name="title" type="text" maxlength="90" autocomplete="off" placeholder="Например, «Снежинка»" required>
+        </div>
+
+        <div class="field">
+          <label for="song-artist">Исполнитель <span class="req">*</span></label>
+          <input id="song-artist" name="artist" type="text" maxlength="70" autocomplete="off" placeholder="Например, Гости из будущего" required>
+        </div>
+
+        <div class="field">
+          <label for="song-link">Ссылка на трек <span class="hint">необязательно</span></label>
+          <input id="song-link" name="link" type="url" maxlength="300" autocomplete="off" placeholder="YouTube, Spotify, Яндекс Музыка…">
+        </div>
+
+        <div class="field">
+          <label for="song-comment">Почему именно эта песня? <span class="hint">необязательно</span></label>
+          <textarea id="song-comment" name="comment" rows="2" maxlength="180" placeholder="Пара слов для организаторов"></textarea>
+        </div>
+
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+
+        <button class="submit" id="submit-btn" type="submit">
+          <span>Отправить в плейлист</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+        </button>
+        <p class="form-note">Отправляя заявку, ты подтверждаешь, что песня не содержит запрещённого содержания.</p>
+      </form>
+
+    </div>
+
+    <div class="success" id="success" hidden>
+      <div class="success-burst" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="92" height="92" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+          <circle cx="60" cy="60" r="16"/><path d="M60 18v14M60 88v14M18 60h14M88 60h14M31 31l10 10M79 79l10 10M89 31L79 41M41 79L31 89"/>
+        </svg>
+      </div>
+      <p class="eyebrow"><span></span>заявка принята</p>
+      <h2 id="success-title">Спасибо! Трек в списке.</h2>
+      <p id="success-text">Он уже появился в результатах. Можно предложить ещё одну песню или посмотреть, что выбирают другие классы.</p>
+      <div class="success-actions">
+        <button class="btn-ghost" id="again-btn" type="button">Добавить ещё</button>
+        <button class="btn-gold" id="to-results-btn" type="button">Смотреть результаты</button>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ——— РЕЗУЛЬТАТЫ ——— -->
+  <section class="panel" id="panel-results" role="tabpanel" aria-labelledby="tab-results" hidden>
+    <div class="results-head">
+      <div>
+        <p class="eyebrow"><span></span>голоса классов</p>
+        <h2 class="results-title">Что уже предложили</h2>
+        <p class="results-sub" id="results-sub">Заявки обновляются автоматически.</p>
+      </div>
+      <button class="btn-ghost btn-refresh" id="refresh-btn" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 6.3M20 5v6h-6"/></svg>
+        Обновить
+      </button>
+    </div>
+
+    <div class="stats" id="stats">
+      <div class="stat"><b id="stat-total">0</b><span>заявок</span></div>
+      <div class="stat"><b id="stat-tracks">0</b><span>уникальных треков</span></div>
+      <div class="stat"><b id="stat-classes">0</b><span>классов участвует</span></div>
+      <div class="stat stat-top"><b id="stat-top">—</b><span>лидер голосования</span></div>
+    </div>
+
+    <div class="filters" id="filters" role="group" aria-label="Фильтр по классу">
+      <button class="chip is-active" type="button" data-filter="all">Все классы</button>
+      <button class="chip" type="button" data-filter="5">5</button>
+      <button class="chip" type="button" data-filter="6">6</button>
+      <button class="chip" type="button" data-filter="7">7</button>
+      <button class="chip" type="button" data-filter="8">8</button>
+      <button class="chip" type="button" data-filter="9">9</button>
+      <button class="chip" type="button" data-filter="10">10</button>
+      <button class="chip" type="button" data-filter="11">11</button>
+    </div>
+
+    <ol class="chart" id="chart"></ol>
+
+    <div class="empty" id="empty" hidden>
+      <div class="empty-mark" aria-hidden="true">✧</div>
+      <h3>Пока тихо</h3>
+      <p>Ни одной заявки по этому фильтру. Стань первым — выбери класс и предложи трек.</p>
+      <button class="btn-gold" id="empty-cta" type="button">Предложить песню</button>
+    </div>
+
+    <p class="results-note">Спасибо за ваши заявки! Хорошего праздника 🎄</p>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="footer-main">
+    <div class="footer-brand">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <div><b>Школьный парламент</b><span>новогодняя дискотека · 2027</span></div>
+    </div>
+    <div class="footer-contact">
+      <span>Вопросы по заявкам и плейлисту</span>
+      <a href="tel:+77472507680">+7 747 250 7680</a>
+    </div>
+  </div>
+  <p class="footer-note">Песни проходят проверку перед дискотекой. Организаторы могут заменить трек или включить чистую версию.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js?v=5"></script>
+<script src="js/store.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
+<script src="js/results.js?v=5"></script>
+</body>
+</html>
