@@ -6,15 +6,17 @@
 
 ## Опубликованный сайт
 
-Сайт уже опубликован на Netlify: **https://novogodniy-pleylist.netlify.app** — ссылку можно отправлять ученикам и открывать с телефонов. Заявки со всех устройств идут в подключённую Google Таблицу.
+Сайт опубликован на GitHub Pages: **https://n7x0.github.io/novogodniy-pleylist/** — ссылку можно отправлять ученикам и открывать с телефонов. Заявки со всех устройств идут в подключённую Google Таблицу.
 
-Чтобы обновить сайт после правок файлов, из папки `disco-playlist` выполни:
+Исходники и история правок — в репозитории https://github.com/n7x0/novogodniy-pleylist. Чтобы обновить сайт после правок файлов, из папки `disco-playlist` выполни:
 
 ```powershell
-npx.cmd -y netlify-cli@latest deploy --prod --dir=. --no-build
+git add .
+git commit -m "Обновление сайта"
+git push
 ```
 
-Папка привязана к проекту Netlify (`.netlify/state.json`). Если попросит войти — `npx.cmd -y netlify-cli@latest login`.
+GitHub Pages пересоберёт сайт автоматически через 1–2 минуты.
 
 ## Что умеет
 
