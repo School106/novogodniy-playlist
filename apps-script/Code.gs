@@ -1,5 +1,5 @@
 /**
- * Новогодний плейлист — приём заявок в Google Таблицу.
+ * Новогодний плейлист — приём заявок в Google Таблицу и автопроверка мата.
  *
  * Как подключить (подробнее — в README.md рядом с сайтом):
  * 1. Создай Google Таблицу (пустую).
@@ -10,7 +10,11 @@
  *    и вставь его в js/config.js → apiUrl.
  *
  * Лист «Заявки» и шапка таблицы создаются автоматически при первой заявке.
- * Данные из этой таблицы — источник правды для вкладки «Результаты» на сайте.
+ * Колонка G «Нецензурная лексика» заполняется автоматически:
+ *   «да»           — мат есть в полях заявки или в тексте песни;
+ *   «нет»          — текст песни найден (LRCLIB) и мата нет;
+ *   «не проверено» — текст песни не найден или сервис был недоступен.
+ * Для уже существующих строк: меню «🎄 Плейлист» → «Проверить тексты песен».
  */
 
 var SHEET_NAME = 'Заявки';
@@ -20,6 +24,334 @@ var MAX_COMMENT = 180;
 var MAX_LINK = 300;
 var VALID_CLASSES = [5, 6, 7, 8, 9, 10, 11];
 
+var LRCLIB_SEARCH_URL = 'https://lrclib.net/api/search?';
+var LYRICS_CACHE_VERSION = 'v1';
+var LRCLIB_DELAY_MS = 1350;
+var RECHECK_BUDGET_MS = 240000;
+var RECHECK_CURSOR_KEY = 'recheck_next_row_v1';
+var RECHECK_TOTALS_KEY = 'recheck_totals_v1';
+
+/* ——— нецензурная лексика (те же правила, что в js/store.js) ——— */
+var RU_PATTERNS_ = [
+  /ху[йяеи]/,
+  /хуйн/,
+  /хуяк|хуяч|хуел|хуеп|хуес|хуев/,
+  /пизд/,
+  /^бля(?!х)/,
+  /(?:^|за|на|у|про|подъ|разъ|въ|вы|пере|отъ|недо|по|осто|при|до|ис|объ)еб(?:а|е|и|у|ы|я|л|н|т|о|уч|ош|ств|изд|ля|ли)/,
+  /^(?:сук[аиуеой]|сучк|мудак|мудач|мудоз|гандон|гондон|пидор|пидар|педик|пидр|залуп|дроч|манда|шлюх|шлюш|мраз|тварь|сволоч|ублюд|долбо|херн|херов|херас)/,
+  /долбое?б|долбае?б/
+];
+var EN_PATTERN_ = /^(?:fuck|shit|bitch|cunt|asshole|dick|pussy|whore|slut)/;
+var EN_EXACT_ = /^(?:fags?|faggots?|nigg(?:er|a)s?|niggaz|nigglet)s?$/;
+
+function normProfanity_(text) {
+  return String(text || '').toLowerCase().replace(/ё/g, 'е');
+}
+
+function profanityHits_(text) {
+  var hits = [];
+  if (!text) return hits;
+  var re = /[A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g;
+  var m;
+  while ((m = re.exec(String(text)))) {
+    var word = normProfanity_(m[0]);
+    var bad = EN_PATTERN_.test(word) || EN_EXACT_.test(word);
+    if (!bad) {
+      for (var i = 0; i < RU_PATTERNS_.length; i++) {
+        if (RU_PATTERNS_[i].test(word)) { bad = true; break; }
+      }
+    }
+    if (bad && hits.indexOf(word) === -1) hits.push(word);
+  }
+  return hits;
+}
+
+function hasProfanity_(text) {
+  return profanityHits_(text).length > 0;
+}
+
+/* ——— сопоставление названия и исполнителя ——— */
+var TRANSLIT_ = {
+  'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e', 'ж': 'zh',
+  'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o',
+  'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'h', 'ц': 'c',
+  'ч': 'ch', 'ш': 'sh', 'щ': 'sch', 'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu',
+  'я': 'ya', 'і': 'i', 'ї': 'i', 'є': 'e', 'ґ': 'g'
+};
+var STOP_WORDS_ = {
+  feat: 1, ft: 1, and: 1, the: 1, prod: 1, by: 1, official: 1, music: 1,
+  video: 1, remix: 1, edit: 1, radio: 1, version: 1, with: 1, presents: 1, present: 1
+};
+
+function translit_(s) {
+  return String(s || '').toLowerCase().replace(/[а-яёіїєґ]/g, function (c) {
+    return TRANSLIT_[c] !== undefined ? TRANSLIT_[c] : c;
+  });
+}
+
+/* Приводит русский и латинский варианты к одному виду: Мияги/Miyagi, Xcho/Хчо, Бьянка/Bianka… */
+function normKey_(s) {
+  return translit_(s)
+    .replace(/dzh/g, 'j').replace(/dj/g, 'j')
+    .replace(/kh/g, 'h').replace(/ph/g, 'f')
+    .replace(/ck/g, 'k').replace(/x/g, 'h')
+    .replace(/y/g, 'i').replace(/w/g, 'v')
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function tokenSet_(s) {
+  var arr = normKey_(s).split(' ');
+  var set = {};
+  for (var i = 0; i < arr.length; i++) {
+    var w = arr[i];
+    if (w.length > 1 && !STOP_WORDS_[w]) set[w] = true;
+  }
+  return set;
+}
+
+function setSize_(set) {
+  var n = 0;
+  for (var k in set) if (Object.prototype.hasOwnProperty.call(set, k)) n++;
+  return n;
+}
+
+function overlapSets_(a, b) {
+  var n = 0;
+  for (var k in a) {
+    if (Object.prototype.hasOwnProperty.call(a, k) && Object.prototype.hasOwnProperty.call(b, k)) n++;
+  }
+  return n;
+}
+
+function cleanTitle_(t) {
+  return String(t || '').replace(/[«»"]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function cleanArtist_(a) {
+  return String(a || '').replace(/\s+/g, ' ').trim();
+}
+
+function extractLyrics_(item) {
+  var t = typeof item.plainLyrics === 'string' ? item.plainLyrics.trim() : '';
+  if (!t && typeof item.syncedLyrics === 'string') {
+    t = item.syncedLyrics.replace(/\[\d+:\d+(?:[.:]\d+)?\]/g, ' ').trim();
+  }
+  return t;
+}
+
+function pickBestCandidates_(data, title, artist) {
+  var qt = tokenSet_(title);
+  var qa = tokenSet_(artist);
+  var qtSize = setSize_(qt);
+  var qaSize = setSize_(qa);
+  var out = [];
+  if (!qtSize || !qaSize || !Array.isArray(data)) return out;
+  var normTitle = normKey_(title);
+
+  for (var i = 0; i < data.length; i++) {
+    var item = data[i];
+    if (!item || typeof item !== 'object') continue;
+    var lyrics = extractLyrics_(item);
+    if (!lyrics) continue;
+    var ct = tokenSet_(item.trackName || '');
+    var ca = tokenSet_(item.artistName || '');
+    var to = overlapSets_(qt, ct);
+    if (to < 1) continue;
+    var ao = overlapSets_(qa, ca);
+    if (ao < 1) continue;
+    var qCover = to / qtSize;
+    var cCover = setSize_(ct) ? to / setSize_(ct) : 0;
+    if (qCover < 0.6 && !(qCover >= 0.5 && cCover >= 0.8)) continue;
+    var exactT = normKey_(item.trackName || '') === normTitle;
+    var score = ao * 5 + qCover * 4 + cCover + (exactT ? 3 : 0) + Math.min(1, lyrics.length / 500);
+    out.push({ item: item, lyrics: lyrics, score: score });
+  }
+  out.sort(function (a, b) { return b.score - a.score; });
+  return out;
+}
+
+/* ——— запросы к LRCLIB ——— */
+function fetchLrclib_(params, ctx) {
+  var url = LRCLIB_SEARCH_URL + params;
+  var attempts = ctx.retries || 3;
+  for (var attempt = 0; attempt < attempts; attempt++) {
+    if (ctx.lastAt) {
+      var wait = LRCLIB_DELAY_MS - (Date.now() - ctx.lastAt);
+      if (wait > 0) Utilities.sleep(wait);
+    }
+    ctx.lastAt = Date.now();
+    ctx.req = (ctx.req || 0) + 1;
+    var res;
+    try {
+      res = UrlFetchApp.fetch(url, {
+        muteHttpExceptions: true,
+        headers: { 'User-Agent': 'NovogodniyPlaylist/1.0' }
+      });
+    } catch (e) {
+      ctx.errors = (ctx.errors || 0) + 1;
+      Utilities.sleep(1200);
+      continue;
+    }
+    var code = res.getResponseCode();
+    if (code === 200) {
+      try {
+        var data = JSON.parse(res.getContentText());
+        if (Array.isArray(data)) return data;
+      } catch (e2) {}
+      ctx.errors = (ctx.errors || 0) + 1;
+      return null;
+    }
+    if (code === 429) {
+      ctx.errors = (ctx.errors || 0) + 1;
+      Utilities.sleep(4000 + attempt * 3000);
+      continue;
+    }
+    if (code >= 500) {
+      ctx.errors = (ctx.errors || 0) + 1;
+      Utilities.sleep(1200);
+      continue;
+    }
+    ctx.errors = (ctx.errors || 0) + 1;
+    return null;
+  }
+  return null;
+}
+
+function lookupSingleLyrics_(title, artist, ctx) {
+  var t = cleanTitle_(title);
+  var a = cleanArtist_(artist);
+  var empty = { status: 'unknown', hits: [], matched: null, queries: 0 };
+  if (!t || !a) return empty;
+
+  var errBefore = ctx.errors || 0;
+  var queries = [
+    'track_name=' + encodeURIComponent(t) + '&artist_name=' + encodeURIComponent(a),
+    'track_name=' + encodeURIComponent(t)
+  ];
+  var allCands = [];
+  var attempts = 0;
+  var triedDash = false;
+  var dash = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (dash && dash[1].trim().length >= 2 && dash[2].trim().length >= 2) triedDash = true;
+
+  for (var q = 0; q < queries.length; q++) {
+    if (ctx.stopAt && Date.now() > ctx.stopAt) break;
+    attempts++;
+    var data = fetchLrclib_(queries[q], ctx);
+    if (Array.isArray(data) && data.length) {
+      allCands = allCands.concat(pickBestCandidates_(data, t, a));
+    }
+    if (allCands.length) break;
+  }
+
+  /* Запасной вариант: «Исполнитель - Название» в поле названия. */
+  if (!allCands.length && triedDash && !(ctx.stopAt && Date.now() > ctx.stopAt)) {
+    var dashTitle = dash[2].trim();
+    var dashArtist = a + ' ' + dash[1].trim();
+    var dashQueries = [
+      'track_name=' + encodeURIComponent(dashTitle) + '&artist_name=' + encodeURIComponent(dashArtist),
+      'track_name=' + encodeURIComponent(dashTitle)
+    ];
+    for (var dq = 0; dq < dashQueries.length; dq++) {
+      if (ctx.stopAt && Date.now() > ctx.stopAt) break;
+      attempts++;
+      var dashData = fetchLrclib_(dashQueries[dq], ctx);
+      if (Array.isArray(dashData) && dashData.length) {
+        allCands = allCands.concat(pickBestCandidates_(dashData, dashTitle, dashArtist));
+      }
+      if (allCands.length) break;
+    }
+  }
+
+  allCands.sort(function (a, b) { return b.score - a.score; });
+  if (!allCands.length) {
+    return { status: 'unknown', hits: [], matched: null, queries: attempts, softError: (ctx.errors || 0) !== errBefore };
+  }
+
+  var top = allCands[0];
+  for (var i = 0; i < allCands.length; i++) {
+    var c = allCands[i];
+    if (c.score < top.score - 3) break;
+    var hits = profanityHits_(c.lyrics);
+    if (hits.length) {
+      return { status: 'yes', hits: hits, matched: c, queries: attempts, softError: false };
+    }
+  }
+  return { status: 'no', hits: [], matched: top, queries: attempts, softError: false };
+}
+
+function lookupLyricsStatus_(title, artist, ctx) {
+  var t = cleanTitle_(title);
+  var parts = t.split(/[,;]/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 2; });
+
+  if (parts.length >= 2) {
+    var whole = lookupSingleLyrics_(title, artist, ctx);
+    if (whole.status !== 'unknown') return whole;
+
+    var results = [];
+    var totalQ = whole.queries;
+    for (var i = 0; i < parts.length; i++) {
+      if (!setSize_(tokenSet_(parts[i]))) continue;
+      if (ctx.stopAt && Date.now() > ctx.stopAt) { results.push({ status: 'unknown' }); break; }
+      var r = lookupSingleLyrics_(parts[i], artist, ctx);
+      totalQ += r.queries;
+      results.push(r);
+      if (r.status === 'yes') {
+        var matched = r.matched;
+        if (matched) matched.part = parts[i];
+        return { status: 'yes', hits: r.hits, matched: matched, queries: totalQ };
+      }
+    }
+    if (!results.length) return { status: 'unknown', hits: [], matched: null, queries: totalQ };
+    var anyUnknown = false;
+    var cleanOne = null;
+    for (var j = 0; j < results.length; j++) {
+      if (results[j].status === 'unknown') anyUnknown = true;
+      else if (!cleanOne) cleanOne = results[j];
+    }
+    if (anyUnknown) return { status: 'unknown', hits: [], matched: cleanOne ? cleanOne.matched : null, queries: totalQ };
+    return { status: 'no', hits: [], matched: cleanOne ? cleanOne.matched : null, queries: totalQ };
+  }
+
+  return lookupSingleLyrics_(title, artist, ctx);
+}
+
+/* ——— кэш результатов проверки (CacheService, до 6 часов) ——— */
+function hashStr_(str) {
+  var h = 5381;
+  for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+function lyricsCacheKey_(title, artist) {
+  return 'lyr_' + LYRICS_CACHE_VERSION + '_' + hashStr_(normKey_(title) + '|' + normKey_(artist));
+}
+
+function getScriptCache_() {
+  try { return CacheService.getScriptCache(); } catch (e) { return null; }
+}
+
+function checkLyricsCached_(title, artist, ctx) {
+  var cache = getScriptCache_();
+  var key = lyricsCacheKey_(title, artist);
+  if (cache) {
+    try {
+      var saved = cache.get(key);
+      if (saved === 'yes' || saved === 'no' || saved === 'unknown') {
+        ctx.cacheHits = (ctx.cacheHits || 0) + 1;
+        return { status: saved, hits: [], matched: null, queries: 0, cached: true };
+      }
+    } catch (e) {}
+  }
+  var res = lookupLyricsStatus_(title, artist, ctx);
+  if (cache && !(res.status === 'unknown' && res.softError)) {
+    try { cache.put(key, res.status, res.status === 'unknown' ? 3600 : 21600); } catch (e2) {}
+  }
+  return res;
+}
+
+/* ——— таблица ——— */
 function getSheet_() {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
   if (!sheet) sheet = SpreadsheetApp.getActiveSpreadsheet().insertSheet(SHEET_NAME);
@@ -49,6 +381,7 @@ function clean_(value, max) {
 }
 
 function rowToVote_(row) {
+  var mark = String(row[6] == null ? '' : row[6]).trim().toLowerCase();
   return {
     id: String(row[7] || ''),
     'class': Number(row[1]),
@@ -56,7 +389,7 @@ function rowToVote_(row) {
     artist: String(row[3] || ''),
     link: String(row[4] || ''),
     comment: String(row[5] || ''),
-    nsfw: row[6] === 'да' || row[6] === true || String(row[6]).toUpperCase() === 'TRUE',
+    nsfw: mark === 'да' || row[6] === true || mark === 'true',
     createdAt: row[0] instanceof Date ? row[0].toISOString() : String(row[0] || '')
   };
 }
@@ -100,10 +433,27 @@ function doPost(e) {
     }
     if (link && !/^https?:\/\//i.test(link)) link = '';
 
+    var fieldBad = hasProfanity_(title) || hasProfanity_(artist) || hasProfanity_(comment);
+    if (cls <= 8 && (fieldBad || v.nsfw === true)) {
+      return json_({
+        ok: false,
+        error: 'Для 5–8 классов нельзя: в названии, исполнителе или комментарии есть нецензурное слово.'
+      });
+    }
+
     var created = v.createdAt ? new Date(v.createdAt) : new Date();
     if (isNaN(created.getTime())) created = new Date();
     var id = String(v.id || ('v_' + Date.now()));
-    var nsfw = v.nsfw ? 'да' : 'нет';
+
+    /* Автопроверка: мат в полях заявки или в тексте песни (LRCLIB). */
+    var lyrics;
+    try {
+      lyrics = checkLyricsCached_(title, artist, { req: 0, lastAt: 0, errors: 0, retries: 3 });
+    } catch (lyrErr) {
+      lyrics = { status: 'unknown' };
+    }
+    var hasMat = fieldBad || v.nsfw === true || lyrics.status === 'yes';
+    var mark = hasMat ? 'да' : (lyrics.status === 'no' ? 'нет' : 'не проверено');
 
     var lock = LockService.getScriptLock();
     lock.waitLock(10000);
@@ -116,7 +466,7 @@ function doPost(e) {
           if (String(ids[i][0]) === id) return json_({ ok: true, duplicate: true });
         }
       }
-      sheet.appendRow([created, cls, title, artist, link, comment, nsfw, id]);
+      sheet.appendRow([created, cls, title, artist, link, comment, mark, id]);
     } finally {
       lock.releaseLock();
     }
@@ -124,5 +474,114 @@ function doPost(e) {
     return json_({ ok: true });
   } catch (err) {
     return json_({ ok: false, error: 'Ошибка сервера: ' + (err && err.message ? err.message : err) });
+  }
+}
+
+/* ——— проверка уже существующих строк ——— */
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('🎄 Плейлист')
+      .addItem('Проверить тексты песен', 'recheckAllRows')
+      .addToUi();
+  } catch (e) {}
+}
+
+function recheckAllRows() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) sheet = getSheet_();
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    ss.toast('Заявок пока нет.');
+    return;
+  }
+
+  var props = PropertiesService.getScriptProperties();
+  var cursorRaw = props.getProperty(RECHECK_CURSOR_KEY);
+  var startRow = Number(cursorRaw) || 2;
+  if (startRow < 2) startRow = 2;
+  if (startRow > lastRow) {
+    props.deleteProperty(RECHECK_CURSOR_KEY);
+    props.deleteProperty(RECHECK_TOTALS_KEY);
+    cursorRaw = null;
+    startRow = 2;
+  }
+
+  var totals = { rows: 0, yes: 0, no: 0, unknown: 0 };
+  if (cursorRaw) {
+    try {
+      var savedTotals = JSON.parse(props.getProperty(RECHECK_TOTALS_KEY) || '{}');
+      if (savedTotals && savedTotals.rows) {
+        totals.rows = Number(savedTotals.rows) || 0;
+        totals.yes = Number(savedTotals.yes) || 0;
+        totals.no = Number(savedTotals.no) || 0;
+        totals.unknown = Number(savedTotals.unknown) || 0;
+      }
+    } catch (e0) {}
+  } else {
+    props.deleteProperty(RECHECK_TOTALS_KEY);
+  }
+
+  var rows = sheet.getRange(startRow, 1, lastRow - startRow + 1, 8).getValues();
+  var ctx = { req: 0, lastAt: 0, errors: 0, retries: 4, stopAt: Date.now() + RECHECK_BUDGET_MS };
+  var processed = 0;
+  var counts = { yes: 0, no: 0, unknown: 0 };
+
+  for (var i = 0; i < rows.length; i++) {
+    if (Date.now() > ctx.stopAt) break;
+    var title = clean_(rows[i][2], MAX_TITLE);
+    var artist = clean_(rows[i][3], MAX_ARTIST);
+    var comment = clean_(rows[i][5], MAX_COMMENT);
+    var mark;
+
+    if (title.length < 2 || artist.length < 2) {
+      mark = 'не проверено';
+      counts.unknown++;
+    } else {
+      var res;
+      try {
+        res = checkLyricsCached_(title, artist, ctx);
+      } catch (e) {
+        res = { status: 'unknown' };
+      }
+      var fieldBad = hasProfanity_(title) || hasProfanity_(artist) || hasProfanity_(comment);
+      if (fieldBad || res.status === 'yes') {
+        mark = 'да';
+        counts.yes++;
+      } else if (res.status === 'no') {
+        mark = 'нет';
+        counts.no++;
+      } else {
+        mark = 'не проверено';
+        counts.unknown++;
+      }
+    }
+    rows[i][6] = mark;
+    processed++;
+
+    if (processed % 10 === 0) {
+      ss.toast('Проверяю тексты: ' + processed + ' из ' + rows.length + '…', 'Плейлист', 4);
+    }
+  }
+
+  if (processed > 0) {
+    var col = rows.slice(0, processed).map(function (r) { return [r[6]]; });
+    sheet.getRange(startRow, 7, processed, 1).setValues(col);
+  }
+  totals.rows += processed;
+  totals.yes += counts.yes;
+  totals.no += counts.no;
+  totals.unknown += counts.unknown;
+
+  if (processed < rows.length) {
+    var nextRow = startRow + processed;
+    props.setProperty(RECHECK_CURSOR_KEY, String(nextRow));
+    props.setProperty(RECHECK_TOTALS_KEY, JSON.stringify(totals));
+    ss.toast('Обработано ' + processed + ' строк (до строки ' + (nextRow - 1) + ' из ' + lastRow + '). Нажми ещё раз «🎄 Плейлист → Проверить тексты песен», чтобы продолжить.', 'Плейлист', 12);
+  } else {
+    props.deleteProperty(RECHECK_CURSOR_KEY);
+    props.deleteProperty(RECHECK_TOTALS_KEY);
+    ss.toast('Готово! Всего проверено строк: ' + totals.rows + ' · с матом: ' + totals.yes + ' · без мата: ' + totals.no + ' · не проверено: ' + totals.unknown + '.', 'Плейлист', 15);
   }
 }

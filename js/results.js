@@ -86,7 +86,7 @@
       extras += '<span class="track-quote">«' + escapeHtml(quote) + '»</span>';
     }
     if (group.nsfw) {
-      extras += '<span class="badge-censored" title="В заявке были нецензурные слова">цензура</span>';
+      extras += '<span class="badge-censored" title="В заявке или тексте песни есть нецензурная лексика">есть мат</span>';
     }
 
     return '<li class="track" data-rank="' + rank + '">' +
