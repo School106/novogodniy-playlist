@@ -5,7 +5,12 @@
 
   var CFG = window.DISCO_CONFIG || {};
   var KEY = CFG.storageKey || 'ny-school-disco-votes-v1';
+  var VOTER_KEY = KEY + '-voter';
+  var VOTED_KEY = KEY + '-voted';
+  var VOTER_COOKIE = 'ny_school_disco_voter';
+  var VOTED_COOKIE = 'ny_school_disco_voted';
   var VALID_CLASSES = [5, 6, 7, 8, 9, 10, 11];
+  var DUPLICATE_MESSAGE = 'С этого устройства заявка уже отправлена. Одна заявка с устройства — повторно отправить песню нельзя. Если нужно что-то изменить, обратись к организаторам.';
 
   /* ——— нецензурная лексика ——— */
   var RU_PATTERNS = [
@@ -84,6 +89,61 @@
       typeof v.title === 'string' && typeof v.artist === 'string';
   }
 
+  /* ——— «одна заявка с устройства»: ID устройства + отметка о голосе ——— */
+  function cookieGet(name) {
+    try {
+      var parts = ('; ' + document.cookie).split('; ' + name + '=');
+      if (parts.length === 2) return decodeURIComponent(parts[1].split(';')[0]);
+    } catch (e) {}
+    return '';
+  }
+
+  function cookieSet(name, value, days) {
+    try {
+      var expires = new Date(Date.now() + days * 86400000).toUTCString();
+      document.cookie = name + '=' + encodeURIComponent(value) + '; expires=' + expires + '; path=/; SameSite=Lax' +
+        (window.location && window.location.protocol === 'https:' ? '; Secure' : '');
+    } catch (e) {}
+  }
+
+  function storeGet(name) {
+    try { return localStorage.getItem(name) || ''; } catch (e) { return ''; }
+  }
+
+  function storeSet(name, value) {
+    try { localStorage.setItem(name, value); } catch (e) {}
+  }
+
+  function makeVoterId() {
+    var bytes = [];
+    try {
+      var arr = new Uint8Array(12);
+      if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(arr);
+      else for (var i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+      for (var j = 0; j < arr.length; j++) bytes.push((arr[j] < 16 ? '0' : '') + arr[j].toString(16));
+    } catch (e) {
+      for (var k = 0; k < 12; k++) bytes.push(Math.floor(Math.random() * 256).toString(16).padStart(2, '0'));
+    }
+    return 'd_' + Date.now().toString(36) + '_' + bytes.join('');
+  }
+
+  function getVoterId() {
+    var id = storeGet(VOTER_KEY) || cookieGet(VOTER_COOKIE);
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) id = makeVoterId();
+    storeSet(VOTER_KEY, id);
+    cookieSet(VOTER_COOKIE, id, 365);
+    return id;
+  }
+
+  function hasVoted() {
+    return storeGet(VOTED_KEY) === '1' || cookieGet(VOTED_COOKIE) === '1';
+  }
+
+  function markVoted() {
+    storeSet(VOTED_KEY, '1');
+    cookieSet(VOTED_COOKIE, '1', 365);
+  }
+
   /* ——— localStorage ——— */
   function loadLocal() {
     try {
@@ -140,12 +200,16 @@
       link: link,
       comment: comment,
       nsfw: profane,
+      voterId: getVoterId(),
       createdAt: new Date().toISOString()
     };
   }
 
   /* Возвращает {ok:true, vote} или {ok:false, code, message}. */
   function addVote(input) {
+    if (hasVoted()) {
+      return Promise.resolve({ ok: false, code: 'DUPLICATE', message: DUPLICATE_MESSAGE });
+    }
     var cls = Number(input && input['class']);
     if (!isValidClass(cls)) {
       return Promise.resolve({ ok: false, code: 'CLASS', message: 'Сначала выбери класс.' });
@@ -181,8 +245,10 @@
         })
         .then(function (data) {
           if (data && data.ok === false) {
-            return { ok: false, code: 'API', message: data.error || 'Сервер отклонил заявку. Попробуй ещё раз.' };
+            if (data.code === 'DUPLICATE') markVoted();
+            return { ok: false, code: data.code || 'API', message: data.error || 'Сервер отклонил заявку. Попробуй ещё раз.' };
           }
+          markVoted();
           return { ok: true, vote: vote };
         })
         .catch(function () {
@@ -195,6 +261,7 @@
     if (!saveLocal(votes)) {
       return Promise.resolve({ ok: false, code: 'STORAGE', message: 'Браузер не дал сохранить заявку (возможно, включён приватный режим). Попробуй другой браузер.' });
     }
+    markVoted();
     return Promise.resolve({ ok: true, vote: vote });
   }
 
@@ -203,6 +270,7 @@
     VALID_CLASSES: VALID_CLASSES,
     hasProfanity: hasProfanity,
     censorText: censorText,
+    hasVoted: hasVoted,
     getVotes: getVotes,
     addVote: addVote
   };

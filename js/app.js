@@ -26,6 +26,7 @@
     form: $('#song-form'),
     applyGrid: $('.apply-grid'),
     success: $('#success'),
+    successEyebrow: $('#success-eyebrow'),
     successTitle: $('#success-title'),
     successText: $('#success-text'),
     title: $('#song-title'),
@@ -34,7 +35,6 @@
     comment: $('#song-comment'),
     error: $('#form-error'),
     submit: $('#submit-btn'),
-    again: $('#again-btn'),
     toResults: $('#to-results-btn'),
     resultsSub: $('#results-sub'),
     statTotal: $('#stat-total'),
@@ -208,6 +208,10 @@
   el.form.addEventListener('submit', function (e) {
     e.preventDefault();
     if (state.loading) return;
+    if (Store.hasVoted()) {
+      showAlreadyVoted(true);
+      return;
+    }
     setError('');
 
     if (!state.selectedClass) {
@@ -244,6 +248,11 @@
       updateSubmit();
 
       if (!result.ok) {
+        if (result.code === 'DUPLICATE') {
+          showAlreadyVoted(true);
+          toast('С этого устройства заявка уже отправлена');
+          return;
+        }
         setError(result.message || 'Не получилось отправить заявку. Попробуй ещё раз.');
         if (result.code === 'TITLE') el.title.setAttribute('aria-invalid', 'true');
         if (result.code === 'ARTIST') el.artist.setAttribute('aria-invalid', 'true');
@@ -256,10 +265,11 @@
       }
 
       var vote = result.vote;
+      el.successEyebrow.innerHTML = '<span></span>заявка принята';
       el.successTitle.textContent = vote.nsfw ? 'Принято! Учтём цензуру.' : 'Спасибо! Трек в списке.';
       el.successText.textContent = vote.nsfw
-        ? 'В заявке есть нецензурные слова, поэтому в результатах мы заменим их на ***. Если передумаешь — можно добавить чистую версию.'
-        : 'Он уже появился в результатах. Можно предложить ещё одну песню или посмотреть, что выбирают другие классы.';
+        ? 'В заявке есть нецензурные слова, поэтому в результатах мы заменим их на ***.'
+        : 'Он уже появился в результатах. Посмотри, что выбирают другие классы.';
 
       el.applyGrid.hidden = true;
       el.success.hidden = false;
@@ -275,14 +285,15 @@
     });
   });
 
-  el.again.addEventListener('click', function () {
-    el.success.hidden = true;
-    el.applyGrid.hidden = false;
-    el.form.reset();
-    updateSubmit();
-    setError('');
-    el.title.focus();
-  });
+  /* Одна заявка с устройства: после отправки форма больше не показывается. */
+  function showAlreadyVoted(scroll) {
+    el.applyGrid.hidden = true;
+    el.success.hidden = false;
+    el.successEyebrow.innerHTML = '<span></span>заявка уже отправлена';
+    el.successTitle.textContent = 'С этого устройства заявка уже есть.';
+    el.successText.textContent = 'Одна заявка с устройства — повторно предложить песню не получится. Посмотри, что уже выбрали другие классы.';
+    if (scroll) el.success.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
 
   el.toResults.addEventListener('click', function () {
     activateTab('results');
@@ -378,6 +389,7 @@
     });
   }
   updateSubmit();
+  if (Store.hasVoted()) showAlreadyVoted(false);
   Store.getVotes().then(function (data) {
     state.votes = data.votes;
     state.source = data.source;

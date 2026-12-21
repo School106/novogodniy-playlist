@@ -50,10 +50,10 @@
   <section class="hero">
     <p class="eyebrow"><span></span>декабрь · школьная дискотека</p>
     <h1>Новогодний<br><em>плейлист</em></h1>
-    <p class="hero-lead">Предложи песню, под которую мы встретим Новый год в актовом зале. Одна заявка — один трек. Чем больше голосов, тем выше шанс услышать его на дискотеке.</p>
+    <p class="hero-lead">Предложи песню, под которую мы встретим Новый год в актовом зале. С одного устройства — одна заявка: один трек. Чем больше голосов, тем выше шанс услышать его на дискотеке.</p>
     <div class="hero-meta">
       <span><b>5–11</b> классы</span>
-      <span><b>1</b> трек за раз</span>
+      <span><b>1</b> заявка с устройства</span>
       <span><b>живые</b> результаты</span>
     </div>
   </section>
@@ -142,7 +142,7 @@
           <span>Отправить в плейлист</span>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
         </button>
-        <p class="form-note">Отправляя заявку, ты подтверждаешь, что песня не содержит запрещённого содержания.</p>
+        <p class="form-note">С одного устройства можно отправить только одну заявку. Отправляя заявку, ты подтверждаешь, что песня не содержит запрещённого содержания.</p>
       </form>
 
     </div>
@@ -153,11 +153,10 @@
           <circle cx="60" cy="60" r="16"/><path d="M60 18v14M60 88v14M18 60h14M88 60h14M31 31l10 10M79 79l10 10M89 31L79 41M41 79L31 89"/>
         </svg>
       </div>
-      <p class="eyebrow"><span></span>заявка принята</p>
+      <p class="eyebrow" id="success-eyebrow"><span></span>заявка принята</p>
       <h2 id="success-title">Спасибо! Трек в списке.</h2>
-      <p id="success-text">Он уже появился в результатах. Можно предложить ещё одну песню или посмотреть, что выбирают другие классы.</p>
+      <p id="success-text">Он уже появился в результатах. Посмотри, что выбирают другие классы.</p>
       <div class="success-actions">
-        <button class="btn-ghost" id="again-btn" type="button">Добавить ещё</button>
         <button class="btn-gold" id="to-results-btn" type="button">Смотреть результаты</button>
       </div>
     </div>
@@ -226,9 +225,9 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/config.js?v=6"></script>
-<script src="js/store.js?v=6"></script>
-<script src="js/app.js?v=6"></script>
-<script src="js/results.js?v=6"></script>
+<script src="js/config.js?v=7"></script>
+<script src="js/store.js?v=7"></script>
+<script src="js/app.js?v=7"></script>
+<script src="js/results.js?v=7"></script>
 </body>
 </html>

@@ -15,6 +15,9 @@
  *   «нет»          — текст песни найден (LRCLIB) и мата нет;
  *   «не проверено» — текст песни не найден или сервис был недоступен.
  * Для уже существующих строк: меню «🎄 Плейлист» → «Проверить тексты песен».
+ *
+ * Колонка I «ID устройства»: с одного устройства принимается только одна заявка.
+ * Старые строки без ID устройства не трогаются и остаются в результатах.
  */
 
 var SHEET_NAME = 'Заявки';
@@ -356,8 +359,8 @@ function getSheet_() {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
   if (!sheet) sheet = SpreadsheetApp.getActiveSpreadsheet().insertSheet(SHEET_NAME);
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(['Дата', 'Класс', 'Песня', 'Исполнитель', 'Ссылка', 'Комментарий', 'Нецензурная лексика', 'ID']);
-    sheet.getRange(1, 1, 1, 8).setFontWeight('bold');
+    sheet.appendRow(['Дата', 'Класс', 'Песня', 'Исполнитель', 'Ссылка', 'Комментарий', 'Нецензурная лексика', 'ID', 'ID устройства']);
+    sheet.getRange(1, 1, 1, 9).setFontWeight('bold');
     sheet.setFrozenRows(1);
     sheet.setColumnWidth(1, 170);
     sheet.setColumnWidth(2, 70);
@@ -367,6 +370,11 @@ function getSheet_() {
     sheet.setColumnWidth(6, 260);
     sheet.setColumnWidth(7, 150);
     sheet.setColumnWidth(8, 190);
+    sheet.setColumnWidth(9, 200);
+  }
+  if (String(sheet.getRange(1, 9).getValue()).trim() === '') {
+    sheet.getRange(1, 9).setValue('ID устройства').setFontWeight('bold');
+    sheet.setColumnWidth(9, 200);
   }
   return sheet;
 }
@@ -409,8 +417,35 @@ function doGet(e) {
   return json_(votes);
 }
 
+function findVoteRow_(sheet, id, voterId) {
+  var last = sheet.getLastRow();
+  if (last <= 1) return '';
+  var rows = sheet.getRange(2, 8, last - 1, 2).getValues(); // H — ID, I — ID устройства
+  var voterFound = false;
+  for (var i = 0; i < rows.length; i++) {
+    if (id && String(rows[i][0]) === id) return 'id';
+    if (voterId && String(rows[i][1] || '').trim() === voterId) voterFound = true;
+  }
+  return voterFound ? 'voter' : '';
+}
+
+function appendVoteOnce_(row, id, voterId) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sheet = getSheet_();
+    var dup = findVoteRow_(sheet, id, voterId);
+    if (dup) return dup;
+    sheet.appendRow(row);
+    return 'ok';
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /** POST: новая заявка. Тело — JSON {action:'add', vote:{...}}. */
 function doPost(e) {
+  var DUPLICATE_ERROR = 'С этого устройства заявка уже отправлена. Одна заявка с устройства — повторно отправить песню нельзя. Если нужно что-то изменить, обратись к организаторам.';
   try {
     var raw = (e && e.postData && e.postData.contents) || '{}';
     var body = JSON.parse(raw);
@@ -433,6 +468,20 @@ function doPost(e) {
     }
     if (link && !/^https?:\/\//i.test(link)) link = '';
 
+    var voterId = String(v.voterId || '').trim();
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(voterId)) {
+      return json_({ ok: false, code: 'VOTER', error: 'Не удалось определить устройство. Обнови страницу и попробуй ещё раз.' });
+    }
+
+    var created = v.createdAt ? new Date(v.createdAt) : new Date();
+    if (isNaN(created.getTime())) created = new Date();
+    var id = String(v.id || ('v_' + Date.now())).slice(0, 100);
+
+    /* 1. Ранняя проверка дублей: не ищем текст песни, если устройство уже голосовало. */
+    var earlyDup = findVoteRow_(getSheet_(), id, voterId);
+    if (earlyDup === 'id') return json_({ ok: true, duplicate: true });
+    if (earlyDup === 'voter') return json_({ ok: false, code: 'DUPLICATE', error: DUPLICATE_ERROR });
+
     var fieldBad = hasProfanity_(title) || hasProfanity_(artist) || hasProfanity_(comment);
     if (cls <= 8 && (fieldBad || v.nsfw === true)) {
       return json_({
@@ -440,10 +489,6 @@ function doPost(e) {
         error: 'Для 5–8 классов нельзя: в названии, исполнителе или комментарии есть нецензурное слово.'
       });
     }
-
-    var created = v.createdAt ? new Date(v.createdAt) : new Date();
-    if (isNaN(created.getTime())) created = new Date();
-    var id = String(v.id || ('v_' + Date.now()));
 
     /* Автопроверка: мат в полях заявки или в тексте песни (LRCLIB). */
     var lyrics;
@@ -455,22 +500,10 @@ function doPost(e) {
     var hasMat = fieldBad || v.nsfw === true || lyrics.status === 'yes';
     var mark = hasMat ? 'да' : (lyrics.status === 'no' ? 'нет' : 'не проверено');
 
-    var lock = LockService.getScriptLock();
-    lock.waitLock(10000);
-    try {
-      var sheet = getSheet_();
-      var last = sheet.getLastRow();
-      if (last > 1) {
-        var ids = sheet.getRange(2, 8, last - 1, 1).getValues();
-        for (var i = 0; i < ids.length; i++) {
-          if (String(ids[i][0]) === id) return json_({ ok: true, duplicate: true });
-        }
-      }
-      sheet.appendRow([created, cls, title, artist, link, comment, mark, id]);
-    } finally {
-      lock.releaseLock();
-    }
-
+    /* 2. Под замком ещё раз проверяем дубли и добавляем строку. */
+    var saved = appendVoteOnce_([created, cls, title, artist, link, comment, mark, id, voterId], id, voterId);
+    if (saved === 'id') return json_({ ok: true, duplicate: true });
+    if (saved === 'voter') return json_({ ok: false, code: 'DUPLICATE', error: DUPLICATE_ERROR });
     return json_({ ok: true });
   } catch (err) {
     return json_({ ok: false, error: 'Ошибка сервера: ' + (err && err.message ? err.message : err) });
