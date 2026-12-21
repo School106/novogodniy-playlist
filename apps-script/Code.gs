@@ -10,10 +10,15 @@
  *    и вставь его в js/config.js → apiUrl.
  *
  * Лист «Заявки» и шапка таблицы создаются автоматически при первой заявке.
- * Колонка G «Нецензурная лексика» заполняется автоматически:
- *   «да»           — мат есть в полях заявки или в тексте песни;
- *   «нет»          — текст песни найден (LRCLIB) и мата нет;
+ * Автопроверка заполняет две колонки:
+ *   G «Нецензурная лексика» — мат в полях заявки или в тексте песни;
+ *   J «18+» — слова 18+ и связанные с ними в полях или в тексте песни.
+ * Значения в обеих колонках:
+ *   «да»           — запрещённые слова есть в полях заявки или в тексте песни;
+ *   «нет»          — текст песни найден (LRCLIB) и таких слов нет;
  *   «не проверено» — текст песни не найден или сервис был недоступен.
+ * Слова 18+ в полях заявки или в тексте песни — заявка не принимается (все классы).
+ * Мат в полях: 5–8 — не принимается, 9–11 — принимается с пометкой «да» (в тексте песни — только пометка).
  * Для уже существующих строк: меню «🎄 Плейлист» → «Проверить тексты песен».
  *
  * Колонка I «ID устройства»: с одного устройства принимается только одна заявка.
@@ -28,11 +33,11 @@ var MAX_LINK = 300;
 var VALID_CLASSES = [5, 6, 7, 8, 9, 10, 11];
 
 var LRCLIB_SEARCH_URL = 'https://lrclib.net/api/search?';
-var LYRICS_CACHE_VERSION = 'v1';
+var LYRICS_CACHE_VERSION = 'v2';
 var LRCLIB_DELAY_MS = 1350;
 var RECHECK_BUDGET_MS = 240000;
-var RECHECK_CURSOR_KEY = 'recheck_next_row_v1';
-var RECHECK_TOTALS_KEY = 'recheck_totals_v1';
+var RECHECK_CURSOR_KEY = 'recheck_next_row_v2';
+var RECHECK_TOTALS_KEY = 'recheck_totals_v2';
 
 /* ——— нецензурная лексика (те же правила, что в js/store.js) ——— */
 var RU_PATTERNS_ = [
@@ -47,6 +52,55 @@ var RU_PATTERNS_ = [
 ];
 var EN_PATTERN_ = /^(?:fuck|shit|bitch|cunt|asshole|dick|pussy|whore|slut)/;
 var EN_EXACT_ = /^(?:fags?|faggots?|nigg(?:er|a)s?|niggaz|nigglet)s?$/;
+
+/* ——— слова 18+ и связанные с ними (отдельно от мата) ——— */
+var ADULT_RU_PATTERNS_ = [
+  /^секс(?:$|[ауеыо]|ом|ов|ам|ами|ах|и$)/,
+  /^сексуальн|^сексуал|^секси$/,
+  /^порн/,
+  /^эрот/,
+  /^интим(?:$|н|а|у|ом|е|ы|ов|ам|ах)/,
+  /^извращ|^изврат/,
+  /^оргазм/,
+  /^орги(?:я|и|ю|ей|й|ям|ями|ях)?$/,
+  /^мастурб/,
+  /^минет/,
+  /^кунн?илингус/,
+  /^анальн|^анал$/,
+  /^вагин/,
+  /^пенис(?:$|[ауеы]|ом|ов|ам|ами|ах)/,
+  /^фаллос|^фаллич/,
+  /^генитал/,
+  /^клитор/,
+  /^сиськ|^сисек|^сисеч|^сисяст|^сисечк/,
+  /^титьк|^тит[яи]|^титек$/,
+  /^писю(?:н|льк|л|$)/,
+  /^стриптиз/,
+  /^проститут|^проституц/,
+  /^бордел/,
+  /^разврат/,
+  /^совращ/,
+  /^растлен/,
+  /^педофил|^педо$/,
+  /^изнасил/,
+  /^инцест/,
+  /^зоофил|^некрофил/,
+  /^нимфоман/,
+  /^аборт/,
+  /^контрацептив|^презерватив|^противозачаточн/,
+  /^сперм/,
+  /^эякуляц|^семяизверж/,
+  /^онанизм|^онанист/,
+  /^анус(?:$|[ауеы]|ом|ов|ам|ами|ах)/,
+  /^фелляц|^феллац/,
+  /^бдсм|^бондаж/,
+  /^вуайер|^эксгибиц/,
+  /^свингер/,
+  /^обнажен/,
+  /^петтинг/,
+  /^трах(?:а(?:ть|л|ла|ли|ю|ет|ют|й|ться|юсь|ется|ются|лся|лась|лись|льщ|ний|я|в)|ну(?:ть|л|ла|ли|ться|лась|лись|лся|в))/
+];
+var ADULT_EN_PATTERN_ = /^(?:sex(?:$|y|ier|iest|iness|ual|ing|ting|tape|toy|symbol|appeal|drive|life|offender|crime|addict|work|shop|doll|ism|ist|tortion|tort)|porn|naked|nude$|nudes$|nudity$|nudist|nsfw$|xxx$|erotic|erotica$|orgasm|masturbat|(?:blow|hand|foot|rim)job|boobs?$|boobies$|tits?$|tit(?:ty|ties)$|booty$|penis(?:es)?$|vagina|vulva|clitor|testicl|genital|sperm|semen$|cum(?:s|ming|shot)$|horny$|condom|prostitut|brothel|rap(?:e[ds]?|ing|ist|ists)$|incest|(?:pe|pae)dophil|bestiality$|zoophil|necrophil|abortion|contraceptiv|onlyfans$|hentai$|dildo|vibrator|strip(?:tease|per|pers)$|org(?:y|ies|ie)$|kinky$|fetish|bdsm$|milf$|threesome$|gangbang|creampie$|sext$|fap(?:s|ping|ped)?$|pedo$)/;
 
 function normProfanity_(text) {
   return String(text || '').toLowerCase().replace(/ё/g, 'е');
@@ -72,6 +126,34 @@ function profanityHits_(text) {
 
 function hasProfanity_(text) {
   return profanityHits_(text).length > 0;
+}
+
+function adultHits_(text) {
+  var hits = [];
+  if (!text) return hits;
+  var re = /[A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9]+/g;
+  var m;
+  while ((m = re.exec(String(text)))) {
+    var word = normProfanity_(m[0]);
+    var bad = ADULT_EN_PATTERN_.test(word);
+    if (!bad) {
+      for (var i = 0; i < ADULT_RU_PATTERNS_.length; i++) {
+        if (ADULT_RU_PATTERNS_[i].test(word)) { bad = true; break; }
+      }
+    }
+    if (bad && hits.indexOf(word) === -1) hits.push(word);
+  }
+  return hits;
+}
+
+function hasAdult_(text) {
+  return adultHits_(text).length > 0;
+}
+
+function mergeUnique_(target, source) {
+  for (var i = 0; i < source.length; i++) {
+    if (target.indexOf(source[i]) === -1) target.push(source[i]);
+  }
 }
 
 /* ——— сопоставление названия и исполнителя ——— */
@@ -224,7 +306,7 @@ function fetchLrclib_(params, ctx) {
 function lookupSingleLyrics_(title, artist, ctx) {
   var t = cleanTitle_(title);
   var a = cleanArtist_(artist);
-  var empty = { status: 'unknown', hits: [], matched: null, queries: 0 };
+  var empty = { status: 'unknown', adultStatus: 'unknown', hits: [], adultHits: [], matched: null, queries: 0 };
   if (!t || !a) return empty;
 
   var errBefore = ctx.errors || 0;
@@ -269,19 +351,64 @@ function lookupSingleLyrics_(title, artist, ctx) {
 
   allCands.sort(function (a, b) { return b.score - a.score; });
   if (!allCands.length) {
-    return { status: 'unknown', hits: [], matched: null, queries: attempts, softError: (ctx.errors || 0) !== errBefore };
+    return { status: 'unknown', adultStatus: 'unknown', hits: [], adultHits: [], matched: null, queries: attempts, softError: (ctx.errors || 0) !== errBefore };
   }
 
   var top = allCands[0];
+  var hits = [];
+  var adultHits = [];
+  var matched = null;
   for (var i = 0; i < allCands.length; i++) {
     var c = allCands[i];
     if (c.score < top.score - 3) break;
-    var hits = profanityHits_(c.lyrics);
-    if (hits.length) {
-      return { status: 'yes', hits: hits, matched: c, queries: attempts, softError: false };
-    }
+    var h = profanityHits_(c.lyrics);
+    var ah = adultHits_(c.lyrics);
+    if (h.length) mergeUnique_(hits, h);
+    if (ah.length) mergeUnique_(adultHits, ah);
+    if ((h.length || ah.length) && !matched) matched = c;
   }
-  return { status: 'no', hits: [], matched: top, queries: attempts, softError: false };
+  return {
+    status: hits.length ? 'yes' : 'no',
+    adultStatus: adultHits.length ? 'yes' : 'no',
+    hits: hits,
+    adultHits: adultHits,
+    matched: matched || top,
+    queries: attempts,
+    softError: false
+  };
+}
+
+function combinePartResults_(results) {
+  var anyMat = false;
+  var anyAdult = false;
+  var matUnknown = false;
+  var adultUnknown = false;
+  var hits = [];
+  var adultHits = [];
+  var matched = null;
+  for (var i = 0; i < results.length; i++) {
+    var r = results[i];
+    if (r.status === 'yes') {
+      anyMat = true;
+      mergeUnique_(hits, r.hits || []);
+    } else if (r.status === 'unknown') {
+      matUnknown = true;
+    }
+    if (r.adultStatus === 'yes') {
+      anyAdult = true;
+      mergeUnique_(adultHits, r.adultHits || []);
+    } else if (r.adultStatus === 'unknown') {
+      adultUnknown = true;
+    }
+    if (!matched && r.matched) matched = r.matched;
+  }
+  return {
+    status: anyMat ? 'yes' : (matUnknown ? 'unknown' : 'no'),
+    adultStatus: anyAdult ? 'yes' : (adultUnknown ? 'unknown' : 'no'),
+    hits: hits,
+    adultHits: adultHits,
+    matched: matched
+  };
 }
 
 function lookupLyricsStatus_(title, artist, ctx) {
@@ -290,31 +417,27 @@ function lookupLyricsStatus_(title, artist, ctx) {
 
   if (parts.length >= 2) {
     var whole = lookupSingleLyrics_(title, artist, ctx);
-    if (whole.status !== 'unknown') return whole;
+    if (whole.status !== 'unknown' || whole.adultStatus !== 'unknown') return whole;
 
     var results = [];
     var totalQ = whole.queries;
     for (var i = 0; i < parts.length; i++) {
       if (!setSize_(tokenSet_(parts[i]))) continue;
-      if (ctx.stopAt && Date.now() > ctx.stopAt) { results.push({ status: 'unknown' }); break; }
+      if (ctx.stopAt && Date.now() > ctx.stopAt) {
+        results.push({ status: 'unknown', adultStatus: 'unknown', hits: [], adultHits: [], matched: null });
+        break;
+      }
       var r = lookupSingleLyrics_(parts[i], artist, ctx);
       totalQ += r.queries;
+      if (r.matched) r.matched.part = parts[i];
       results.push(r);
-      if (r.status === 'yes') {
-        var matched = r.matched;
-        if (matched) matched.part = parts[i];
-        return { status: 'yes', hits: r.hits, matched: matched, queries: totalQ };
-      }
     }
-    if (!results.length) return { status: 'unknown', hits: [], matched: null, queries: totalQ };
-    var anyUnknown = false;
-    var cleanOne = null;
-    for (var j = 0; j < results.length; j++) {
-      if (results[j].status === 'unknown') anyUnknown = true;
-      else if (!cleanOne) cleanOne = results[j];
+    if (!results.length) {
+      return { status: 'unknown', adultStatus: 'unknown', hits: [], adultHits: [], matched: null, queries: totalQ };
     }
-    if (anyUnknown) return { status: 'unknown', hits: [], matched: cleanOne ? cleanOne.matched : null, queries: totalQ };
-    return { status: 'no', hits: [], matched: cleanOne ? cleanOne.matched : null, queries: totalQ };
+    var combined = combinePartResults_(results);
+    combined.queries = totalQ;
+    return combined;
   }
 
   return lookupSingleLyrics_(title, artist, ctx);
@@ -341,15 +464,19 @@ function checkLyricsCached_(title, artist, ctx) {
   if (cache) {
     try {
       var saved = cache.get(key);
-      if (saved === 'yes' || saved === 'no' || saved === 'unknown') {
-        ctx.cacheHits = (ctx.cacheHits || 0) + 1;
-        return { status: saved, hits: [], matched: null, queries: 0, cached: true };
+      if (saved) {
+        var parsed = JSON.parse(saved);
+        if (parsed && /^(yes|no|unknown)$/.test(parsed.s) && /^(yes|no|unknown)$/.test(parsed.a)) {
+          ctx.cacheHits = (ctx.cacheHits || 0) + 1;
+          return { status: parsed.s, adultStatus: parsed.a, hits: [], adultHits: [], matched: null, queries: 0, cached: true };
+        }
       }
     } catch (e) {}
   }
   var res = lookupLyricsStatus_(title, artist, ctx);
-  if (cache && !(res.status === 'unknown' && res.softError)) {
-    try { cache.put(key, res.status, res.status === 'unknown' ? 3600 : 21600); } catch (e2) {}
+  var uncertain = res.status === 'unknown' || res.adultStatus === 'unknown';
+  if (cache && !(uncertain && res.softError)) {
+    try { cache.put(key, JSON.stringify({ s: res.status, a: res.adultStatus }), uncertain ? 3600 : 21600); } catch (e2) {}
   }
   return res;
 }
@@ -359,8 +486,8 @@ function getSheet_() {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
   if (!sheet) sheet = SpreadsheetApp.getActiveSpreadsheet().insertSheet(SHEET_NAME);
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(['Дата', 'Класс', 'Песня', 'Исполнитель', 'Ссылка', 'Комментарий', 'Нецензурная лексика', 'ID', 'ID устройства']);
-    sheet.getRange(1, 1, 1, 9).setFontWeight('bold');
+    sheet.appendRow(['Дата', 'Класс', 'Песня', 'Исполнитель', 'Ссылка', 'Комментарий', 'Нецензурная лексика', 'ID', 'ID устройства', '18+']);
+    sheet.getRange(1, 1, 1, 10).setFontWeight('bold');
     sheet.setFrozenRows(1);
     sheet.setColumnWidth(1, 170);
     sheet.setColumnWidth(2, 70);
@@ -371,10 +498,15 @@ function getSheet_() {
     sheet.setColumnWidth(7, 150);
     sheet.setColumnWidth(8, 190);
     sheet.setColumnWidth(9, 200);
+    sheet.setColumnWidth(10, 150);
   }
   if (String(sheet.getRange(1, 9).getValue()).trim() === '') {
     sheet.getRange(1, 9).setValue('ID устройства').setFontWeight('bold');
     sheet.setColumnWidth(9, 200);
+  }
+  if (String(sheet.getRange(1, 10).getValue()).trim() === '') {
+    sheet.getRange(1, 10).setValue('18+').setFontWeight('bold');
+    sheet.setColumnWidth(10, 150);
   }
   return sheet;
 }
@@ -390,6 +522,7 @@ function clean_(value, max) {
 
 function rowToVote_(row) {
   var mark = String(row[6] == null ? '' : row[6]).trim().toLowerCase();
+  var adultMark = String(row[9] == null ? '' : row[9]).trim().toLowerCase();
   return {
     id: String(row[7] || ''),
     'class': Number(row[1]),
@@ -398,6 +531,7 @@ function rowToVote_(row) {
     link: String(row[4] || ''),
     comment: String(row[5] || ''),
     nsfw: mark === 'да' || row[6] === true || mark === 'true',
+    adult: adultMark === 'да' || row[9] === true || adultMark === 'true',
     createdAt: row[0] instanceof Date ? row[0].toISOString() : String(row[0] || '')
   };
 }
@@ -408,7 +542,7 @@ function doGet(e) {
   var last = sheet.getLastRow();
   var votes = [];
   if (last > 1) {
-    var rows = sheet.getRange(2, 1, last - 1, 8).getValues();
+    var rows = sheet.getRange(2, 1, last - 1, 10).getValues();
     for (var i = 0; i < rows.length; i++) {
       var vote = rowToVote_(rows[i]);
       if (vote.title || vote.artist) votes.push(vote);
@@ -483,25 +617,45 @@ function doPost(e) {
     if (earlyDup === 'voter') return json_({ ok: false, code: 'DUPLICATE', error: DUPLICATE_ERROR });
 
     var fieldBad = hasProfanity_(title) || hasProfanity_(artist) || hasProfanity_(comment);
+    var fieldAdult = hasAdult_(title) || hasAdult_(artist) || hasAdult_(comment);
+    if (fieldAdult || v.adult === true) {
+      return json_({
+        ok: false,
+        code: 'ADULT',
+        error: 'В названии, исполнителе или комментарии есть слова 18+. Такие заявки не принимаются — выбери песню без содержания 18+.'
+      });
+    }
     if (cls <= 8 && (fieldBad || v.nsfw === true)) {
       return json_({
         ok: false,
+        code: 'PROFANITY',
         error: 'Для 5–8 классов нельзя: в названии, исполнителе или комментарии есть нецензурное слово.'
       });
     }
 
-    /* Автопроверка: мат в полях заявки или в тексте песни (LRCLIB). */
+    /* Автопроверка: мат и 18+ в полях заявки или в тексте песни (LRCLIB). */
     var lyrics;
     try {
       lyrics = checkLyricsCached_(title, artist, { req: 0, lastAt: 0, errors: 0, retries: 3 });
     } catch (lyrErr) {
-      lyrics = { status: 'unknown' };
+      lyrics = { status: 'unknown', adultStatus: 'unknown' };
     }
+
+    /* Слова 18+ в тексте песни — заявка не принимается (для всех классов). */
+    if (lyrics.adultStatus === 'yes') {
+      return json_({
+        ok: false,
+        code: 'ADULT',
+        error: 'В тексте песни найдены слова 18+. Такая заявка не принимается — выбери песню без содержания 18+.'
+      });
+    }
+
     var hasMat = fieldBad || v.nsfw === true || lyrics.status === 'yes';
     var mark = hasMat ? 'да' : (lyrics.status === 'no' ? 'нет' : 'не проверено');
+    var adultMark = lyrics.adultStatus === 'no' ? 'нет' : 'не проверено';
 
     /* 2. Под замком ещё раз проверяем дубли и добавляем строку. */
-    var saved = appendVoteOnce_([created, cls, title, artist, link, comment, mark, id, voterId], id, voterId);
+    var saved = appendVoteOnce_([created, cls, title, artist, link, comment, mark, id, voterId, adultMark], id, voterId);
     if (saved === 'id') return json_({ ok: true, duplicate: true });
     if (saved === 'voter') return json_({ ok: false, code: 'DUPLICATE', error: DUPLICATE_ERROR });
     return json_({ ok: true });
@@ -522,8 +676,7 @@ function onOpen() {
 
 function recheckAllRows() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(SHEET_NAME);
-  if (!sheet) sheet = getSheet_();
+  var sheet = getSheet_();
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) {
     ss.toast('Заявок пока нет.');
@@ -541,56 +694,68 @@ function recheckAllRows() {
     startRow = 2;
   }
 
-  var totals = { rows: 0, yes: 0, no: 0, unknown: 0 };
+  var totals = { rows: 0, matYes: 0, matNo: 0, matUnknown: 0, adultYes: 0, adultNo: 0, adultUnknown: 0 };
+  var countKeys = ['rows', 'matYes', 'matNo', 'matUnknown', 'adultYes', 'adultNo', 'adultUnknown'];
   if (cursorRaw) {
     try {
       var savedTotals = JSON.parse(props.getProperty(RECHECK_TOTALS_KEY) || '{}');
       if (savedTotals && savedTotals.rows) {
-        totals.rows = Number(savedTotals.rows) || 0;
-        totals.yes = Number(savedTotals.yes) || 0;
-        totals.no = Number(savedTotals.no) || 0;
-        totals.unknown = Number(savedTotals.unknown) || 0;
+        for (var ck = 0; ck < countKeys.length; ck++) totals[countKeys[ck]] = Number(savedTotals[countKeys[ck]]) || 0;
       }
     } catch (e0) {}
   } else {
     props.deleteProperty(RECHECK_TOTALS_KEY);
   }
 
-  var rows = sheet.getRange(startRow, 1, lastRow - startRow + 1, 8).getValues();
+  var rows = sheet.getRange(startRow, 1, lastRow - startRow + 1, 10).getValues();
   var ctx = { req: 0, lastAt: 0, errors: 0, retries: 4, stopAt: Date.now() + RECHECK_BUDGET_MS };
   var processed = 0;
-  var counts = { yes: 0, no: 0, unknown: 0 };
+  var counts = { matYes: 0, matNo: 0, matUnknown: 0, adultYes: 0, adultNo: 0, adultUnknown: 0 };
 
   for (var i = 0; i < rows.length; i++) {
     if (Date.now() > ctx.stopAt) break;
     var title = clean_(rows[i][2], MAX_TITLE);
     var artist = clean_(rows[i][3], MAX_ARTIST);
     var comment = clean_(rows[i][5], MAX_COMMENT);
-    var mark;
+    var mark, adultMark;
 
     if (title.length < 2 || artist.length < 2) {
       mark = 'не проверено';
-      counts.unknown++;
+      adultMark = 'не проверено';
+      counts.matUnknown++;
+      counts.adultUnknown++;
     } else {
       var res;
       try {
         res = checkLyricsCached_(title, artist, ctx);
       } catch (e) {
-        res = { status: 'unknown' };
+        res = { status: 'unknown', adultStatus: 'unknown' };
       }
       var fieldBad = hasProfanity_(title) || hasProfanity_(artist) || hasProfanity_(comment);
+      var fieldAdult = hasAdult_(title) || hasAdult_(artist) || hasAdult_(comment);
       if (fieldBad || res.status === 'yes') {
         mark = 'да';
-        counts.yes++;
+        counts.matYes++;
       } else if (res.status === 'no') {
         mark = 'нет';
-        counts.no++;
+        counts.matNo++;
       } else {
         mark = 'не проверено';
-        counts.unknown++;
+        counts.matUnknown++;
+      }
+      if (fieldAdult || res.adultStatus === 'yes') {
+        adultMark = 'да';
+        counts.adultYes++;
+      } else if (res.adultStatus === 'no') {
+        adultMark = 'нет';
+        counts.adultNo++;
+      } else {
+        adultMark = 'не проверено';
+        counts.adultUnknown++;
       }
     }
     rows[i][6] = mark;
+    rows[i][9] = adultMark;
     processed++;
 
     if (processed % 10 === 0) {
@@ -599,13 +764,18 @@ function recheckAllRows() {
   }
 
   if (processed > 0) {
-    var col = rows.slice(0, processed).map(function (r) { return [r[6]]; });
-    sheet.getRange(startRow, 7, processed, 1).setValues(col);
+    var matCol = rows.slice(0, processed).map(function (r) { return [r[6]]; });
+    var adultCol = rows.slice(0, processed).map(function (r) { return [r[9]]; });
+    sheet.getRange(startRow, 7, processed, 1).setValues(matCol);
+    sheet.getRange(startRow, 10, processed, 1).setValues(adultCol);
   }
   totals.rows += processed;
-  totals.yes += counts.yes;
-  totals.no += counts.no;
-  totals.unknown += counts.unknown;
+  totals.matYes += counts.matYes;
+  totals.matNo += counts.matNo;
+  totals.matUnknown += counts.matUnknown;
+  totals.adultYes += counts.adultYes;
+  totals.adultNo += counts.adultNo;
+  totals.adultUnknown += counts.adultUnknown;
 
   if (processed < rows.length) {
     var nextRow = startRow + processed;
@@ -615,6 +785,8 @@ function recheckAllRows() {
   } else {
     props.deleteProperty(RECHECK_CURSOR_KEY);
     props.deleteProperty(RECHECK_TOTALS_KEY);
-    ss.toast('Готово! Всего проверено строк: ' + totals.rows + ' · с матом: ' + totals.yes + ' · без мата: ' + totals.no + ' · не проверено: ' + totals.unknown + '.', 'Плейлист', 15);
+    ss.toast('Готово! Всего проверено строк: ' + totals.rows +
+      ' · с матом: ' + totals.matYes + ' · без мата: ' + totals.matNo + ' (не проверено ' + totals.matUnknown + ')' +
+      ' · с 18+: ' + totals.adultYes + ' · без 18+: ' + totals.adultNo + ' (не проверено ' + totals.adultUnknown + ').', 'Плейлист', 15);
   }
 }

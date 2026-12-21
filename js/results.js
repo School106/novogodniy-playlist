@@ -32,6 +32,7 @@
           count: 0,
           classes: {},
           nsfw: false,
+          adult: false,
           comments: [],
           link: ''
         };
@@ -40,6 +41,7 @@
       g.count += 1;
       g.classes[vote['class']] = true;
       if (vote.nsfw) g.nsfw = true;
+      if (vote.adult) g.adult = true;
       if (vote.comment && g.comments.indexOf(vote.comment) === -1) g.comments.push(vote.comment);
       if (!g.link && vote.link) g.link = vote.link;
     });
@@ -69,8 +71,9 @@
   }
 
   function trackHtml(group, rank, max) {
-    var title = group.nsfw ? Store.censorText(group.title) : group.title;
-    var artist = group.nsfw ? Store.censorText(group.artist) : group.artist;
+    var hide = group.nsfw || group.adult;
+    var title = hide ? Store.censorText(group.title) : group.title;
+    var artist = hide ? Store.censorText(group.artist) : group.artist;
     var width = max > 0 ? Math.max(7, Math.round(group.count / max * 100)) : 7;
     var classBadges = group.classList.map(function (c) {
       return '<span class="cls">' + c + '</span>';
@@ -82,11 +85,14 @@
         escapeHtml(hostOf(group.link)) + ' ↗</a>';
     }
     if (group.comments.length) {
-      var quote = group.nsfw ? Store.censorText(group.comments[0]) : group.comments[0];
+      var quote = hide ? Store.censorText(group.comments[0]) : group.comments[0];
       extras += '<span class="track-quote">«' + escapeHtml(quote) + '»</span>';
     }
     if (group.nsfw) {
       extras += '<span class="badge-censored" title="В заявке или тексте песни есть нецензурная лексика">есть мат</span>';
+    }
+    if (group.adult) {
+      extras += '<span class="badge-censored badge-adult" title="В заявке или тексте песни есть слова 18+">18+</span>';
     }
 
     return '<li class="track" data-rank="' + rank + '">' +
@@ -128,8 +134,9 @@
     el.statTotal.textContent = String(votes.length);
     el.statTracks.textContent = String(groups.length);
     el.statClasses.textContent = String(classCount);
-    el.statTop.textContent = top ? top.title : '—';
-    el.statTop.title = top ? top.title + ' — ' + top.artist : '';
+    var topTitle = top && (top.nsfw || top.adult) ? Store.censorText(top.title) : (top ? top.title : '');
+    el.statTop.textContent = top ? topTitle : '—';
+    el.statTop.title = top ? topTitle + ' — ' + top.artist : '';
 
     var where = state.filter === 'all' ? 'Все классы' : state.filter + ' класс';
     var source = state.source === 'api' ? '' : ' · данные в этом браузере';

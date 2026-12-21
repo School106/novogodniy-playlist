@@ -26,29 +26,99 @@
   var EN_PATTERN = /^(?:fuck|shit|bitch|cunt|asshole|dick|pussy|whore|slut)/;
   var EN_EXACT = /^(?:fags?|faggots?|nigg(?:er|a)s?|niggaz|nigglet)s?$/;
 
+  /* ——— слова 18+ и связанные с ними (те же правила, что в apps-script/Code.gs) ——— */
+  var ADULT_RU_PATTERNS = [
+    /^секс(?:$|[ауеыо]|ом|ов|ам|ами|ах|и$)/,
+    /^сексуальн|^сексуал|^секси$/,
+    /^порн/,
+    /^эрот/,
+    /^интим(?:$|н|а|у|ом|е|ы|ов|ам|ах)/,
+    /^извращ|^изврат/,
+    /^оргазм/,
+    /^орги(?:я|и|ю|ей|й|ям|ями|ях)?$/,
+    /^мастурб/,
+    /^минет/,
+    /^кунн?илингус/,
+    /^анальн|^анал$/,
+    /^вагин/,
+    /^пенис(?:$|[ауеы]|ом|ов|ам|ами|ах)/,
+    /^фаллос|^фаллич/,
+    /^генитал/,
+    /^клитор/,
+    /^сиськ|^сисек|^сисеч|^сисяст|^сисечк/,
+    /^титьк|^тит[яи]|^титек$/,
+    /^писю(?:н|льк|л|$)/,
+    /^стриптиз/,
+    /^проститут|^проституц/,
+    /^бордел/,
+    /^разврат/,
+    /^совращ/,
+    /^растлен/,
+    /^педофил|^педо$/,
+    /^изнасил/,
+    /^инцест/,
+    /^зоофил|^некрофил/,
+    /^нимфоман/,
+    /^аборт/,
+    /^контрацептив|^презерватив|^противозачаточн/,
+    /^сперм/,
+    /^эякуляц|^семяизверж/,
+    /^онанизм|^онанист/,
+    /^анус(?:$|[ауеы]|ом|ов|ам|ами|ах)/,
+    /^фелляц|^феллац/,
+    /^бдсм|^бондаж/,
+    /^вуайер|^эксгибиц/,
+    /^свингер/,
+    /^обнажен/,
+    /^петтинг/,
+    /^трах(?:а(?:ть|л|ла|ли|ю|ет|ют|й|ться|юсь|ется|ются|лся|лась|лись|льщ|ний|я|в)|ну(?:ть|л|ла|ли|ться|лась|лись|лся|в))/
+  ];
+  var ADULT_EN_PATTERN = /^(?:sex(?:$|y|ier|iest|iness|ual|ing|ting|tape|toy|symbol|appeal|drive|life|offender|crime|addict|work|shop|doll|ism|ist|tortion|tort)|porn|naked|nude$|nudes$|nudity$|nudist|nsfw$|xxx$|erotic|erotica$|orgasm|masturbat|(?:blow|hand|foot|rim)job|boobs?$|boobies$|tits?$|tit(?:ty|ties)$|booty$|penis(?:es)?$|vagina|vulva|clitor|testicl|genital|sperm|semen$|cum(?:s|ming|shot)$|horny$|condom|prostitut|brothel|rap(?:e[ds]?|ing|ist|ists)$|incest|(?:pe|pae)dophil|bestiality$|zoophil|necrophil|abortion|contraceptiv|onlyfans$|hentai$|dildo|vibrator|strip(?:tease|per|pers)$|org(?:y|ies|ie)$|kinky$|fetish|bdsm$|milf$|threesome$|gangbang|creampie$|sext$|fap(?:s|ping|ped)?$|pedo$)/;
+
   function normalizeText(text) {
     return String(text || '').toLowerCase().replace(/ё/g, 'е');
   }
 
-  /* Слова, в которых есть мат (для цензуры сохраняем исходные границы слов). */
+  function isMatWord(word) {
+    return EN_PATTERN.test(word) || EN_EXACT.test(word) || RU_PATTERNS.some(function (p) { return p.test(word); });
+  }
+
+  function isAdultWord(word) {
+    return ADULT_EN_PATTERN.test(word) || ADULT_RU_PATTERNS.some(function (p) { return p.test(word); });
+  }
+
+  function scanWords(text, check) {
+    if (!text) return false;
+    var re = /[A-Za-zА-Яа-яЁё0-9]+/g;
+    var m;
+    while ((m = re.exec(String(text)))) {
+      if (check(normalizeText(m[0]))) return true;
+    }
+    return false;
+  }
+
+  function hasProfanity(text) {
+    return scanWords(text, isMatWord);
+  }
+
+  function hasAdult(text) {
+    return scanWords(text, isAdultWord);
+  }
+
+  /* Слова, которые нужно цензурировать (мат и 18+): сохраняем исходные границы слов. */
   function badWordSpans(text) {
     var spans = [];
     if (!text) return spans;
     var re = /[A-Za-zА-Яа-яЁё0-9]+/g;
     var m;
-    while ((m = re.exec(text))) {
+    while ((m = re.exec(String(text)))) {
       var word = normalizeText(m[0]);
-      var bad = EN_PATTERN.test(word) || EN_EXACT.test(word) || RU_PATTERNS.some(function (p) { return p.test(word); });
-      if (bad) spans.push({ start: m.index, end: m.index + m[0].length });
+      if (isMatWord(word) || isAdultWord(word)) spans.push({ start: m.index, end: m.index + m[0].length });
     }
     return spans;
   }
 
-  function hasProfanity(text) {
-    return badWordSpans(text).length > 0;
-  }
-
-  /* Заменяет нецензурные слова на «П*****»: первая буква остаётся. */
+  /* Заменяет нецензурные слова и слова 18+ на «П*****»: первая буква остаётся. */
   function censorText(text) {
     var spans = badWordSpans(text);
     if (!spans.length) return String(text || '');
@@ -192,6 +262,7 @@
     var comment = cleanLine(input.comment, 180);
     var link = normalizeLink(input.link);
     var profane = hasProfanity(title) || hasProfanity(artist) || hasProfanity(comment);
+    var adult = hasAdult(title) || hasAdult(artist) || hasAdult(comment);
     return {
       id: 'v_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
       'class': cls,
@@ -200,6 +271,7 @@
       link: link,
       comment: comment,
       nsfw: profane,
+      adult: adult,
       voterId: getVoterId(),
       createdAt: new Date().toISOString()
     };
@@ -222,6 +294,14 @@
       return Promise.resolve({ ok: false, code: 'LINK', message: 'Ссылка выглядит некорректно. Нужна ссылка вида https://… или оставь поле пустым.' });
     }
     var vote = makeVote(input, cls);
+
+    if (vote.adult) {
+      return Promise.resolve({
+        ok: false,
+        code: 'ADULT',
+        message: 'В названии, исполнителе или комментарии есть слова 18+. Такие заявки не принимаются — выбери песню без содержания 18+.'
+      });
+    }
 
     if (vote.nsfw && cls <= 8) {
       return Promise.resolve({
@@ -269,6 +349,7 @@
     config: CFG,
     VALID_CLASSES: VALID_CLASSES,
     hasProfanity: hasProfanity,
+    hasAdult: hasAdult,
     censorText: censorText,
     hasVoted: hasVoted,
     getVotes: getVotes,
