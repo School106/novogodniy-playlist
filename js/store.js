@@ -277,8 +277,20 @@
     };
   }
 
+  /* Голосование открыто только при явном votingOpen: true в config.js. */
+  function isVotingOpen() {
+    return Boolean(CFG && CFG.votingOpen === true);
+  }
+
   /* Возвращает {ok:true, vote} или {ok:false, code, message}. */
   function addVote(input) {
+    if (!isVotingOpen()) {
+      return Promise.resolve({
+        ok: false,
+        code: 'CLOSED',
+        message: 'Голосование завершено. Сейчас можно только смотреть результаты.'
+      });
+    }
     if (hasVoted()) {
       return Promise.resolve({ ok: false, code: 'DUPLICATE', message: DUPLICATE_MESSAGE });
     }
@@ -352,6 +364,7 @@
     hasAdult: hasAdult,
     censorText: censorText,
     hasVoted: hasVoted,
+    isVotingOpen: isVotingOpen,
     getVotes: getVotes,
     addVote: addVote
   };

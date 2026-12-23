@@ -23,6 +23,9 @@
  *
  * Колонка I «ID устройства»: с одного устройства принимается только одна заявка.
  * Старые строки без ID устройства не трогаются и остаются в результатах.
+ *
+ * Голосование завершено: VOTING_OPEN = false. Сервер отклоняет новые заявки
+ * с кодом CLOSED, но по-прежнему отдаёт список заявок (doGet) и пересчитывает старые строки.
  */
 
 var SHEET_NAME = 'Заявки';
@@ -31,6 +34,9 @@ var MAX_ARTIST = 70;
 var MAX_COMMENT = 180;
 var MAX_LINK = 300;
 var VALID_CLASSES = [5, 6, 7, 8, 9, 10, 11];
+/* Голосование завершено. Чтобы снова принимать заявки, поставь true
+   (и votingOpen: true в js/config.js), затем сохрани и создай новую версию развёртывания. */
+var VOTING_OPEN = false;
 
 var LRCLIB_SEARCH_URL = 'https://lrclib.net/api/search?';
 var LYRICS_CACHE_VERSION = 'v2';
@@ -585,6 +591,13 @@ function doPost(e) {
     var body = JSON.parse(raw);
     if (body.action !== 'add' || !body.vote) {
       return json_({ ok: false, error: 'Некорректный запрос' });
+    }
+    if (!VOTING_OPEN) {
+      return json_({
+        ok: false,
+        code: 'CLOSED',
+        error: 'Голосование завершено. Сейчас можно только смотреть результаты.'
+      });
     }
 
     var v = body.vote;

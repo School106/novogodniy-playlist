@@ -1,4 +1,4 @@
-/* Вкладка результатов: статистика, фильтр по классам, график, экспорт. */
+/* Результаты голосования: статистика, фильтр по классам, рейтинг треков. */
 (function () {
   'use strict';
 
@@ -178,7 +178,9 @@
   });
 
   el.refresh.addEventListener('click', function () { load(true); });
-  document.getElementById('empty-cta').addEventListener('click', function () { app.activateTab('apply'); });
 
   window.DiscoResults = { render: render, load: load };
+
+  /* Страница теперь только для просмотра: результаты загружаются сразу. */
+  load(false);
 })();
